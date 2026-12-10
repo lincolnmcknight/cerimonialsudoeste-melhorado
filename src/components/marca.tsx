@@ -272,9 +272,9 @@ export function IconeWhatsApp({ className = "w-5 h-5" }: { className?: string })
 }
 
 export const WHATSAPP_CERIMONIAL = {
-  nome: "Bianca Paiva",
-  telefone: "+55 61 8249-4955",
+  nome: "Cristina Nogueira",
+  telefone: "+55 61 98417-8164",
   link:
-    "https://wa.me/556182494955?text=" +
-    encodeURIComponent("Olá, Bianca! Gostaria de enviar as informações do culto."),
+    "https://wa.me/5561984178164?text=" +
+    encodeURIComponent("Olá, Cristina! Gostaria de enviar as informações do culto."),
 };

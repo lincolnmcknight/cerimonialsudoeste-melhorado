@@ -195,6 +195,29 @@ function Home() {
           <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
         </a>
       </main>
+
+      <footer className="max-w-md mx-auto px-5 mt-12 pb-10">
+        <p className="text-center text-[11px] leading-relaxed text-muted-foreground/70">
+          Desenvolvido por{" "}
+          <a
+            href="https://wa.me/5527996638725?text=Ol%C3%A1%20Lincoln%2C%20vim%20pelo%20app%20Cerimonial%20Sudoeste."
+            target="_blank"
+            rel="noreferrer"
+            className="underline decoration-muted-foreground/30 underline-offset-2 transition-colors hover:text-foreground"
+          >
+            Lincoln Pires
+          </a>
+          {" · "}
+          <a
+            href="https://wa.me/5527996638725?text=Ol%C3%A1%20Lincoln%2C%20vim%20pelo%20app%20Cerimonial%20Sudoeste."
+            target="_blank"
+            rel="noreferrer"
+            className="transition-colors hover:text-foreground"
+          >
+            +55 27 99663-8725
+          </a>
+        </p>
+      </footer>
     </div>
   );
 }

@@ -130,9 +130,21 @@ export async function lerPrintComClaude(args: {
     if (err instanceof Anthropic.RateLimitError) {
       throw new ErroLeitura("Muitas leituras ao mesmo tempo. Espere um minuto e tente de novo.");
     }
+    if (err instanceof Anthropic.PermissionDeniedError) {
+      console.error("[ler-print]", err.status, err.message);
+      throw new ErroLeitura("A chave da Anthropic não tem permissão para usar este modelo. Confira a conta no Console.");
+    }
     if (err instanceof Anthropic.BadRequestError) {
-      console.error("[ler-print]", err.message);
-      throw new ErroLeitura("A IA não aceitou esta imagem. Tente outro print.");
+      console.error("[ler-print]", err.status, err.message);
+      if (/credit balance|billing|purchase credits/i.test(err.message)) {
+        throw new ErroLeitura(
+          "A conta da Anthropic está sem crédito. Adicione saldo em platform.claude.com (Billing) e tente de novo.",
+        );
+      }
+      if (/image/i.test(err.message)) {
+        throw new ErroLeitura("A IA não aceitou esta imagem. Tente outro print.");
+      }
+      throw new ErroLeitura(`A IA recusou o pedido: ${err.message.slice(0, 200)}`);
     }
     if (err instanceof Anthropic.APIError) {
       console.error("[ler-print]", err.status, err.message);

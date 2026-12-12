@@ -106,6 +106,56 @@ export function recalcularHorarios<T extends ProgItemLike>(
 }
 
 /** "HH:MM" da hora local. */
+/** Data (AAAA-MM-DD) e minutos do dia no fuso de Brasília, seja qual for o fuso do aparelho. */
+export function relogioBrasilia(d = new Date()): { data: string; minutos: number } {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return { data: `${p.year}-${p.month}-${p.day}`, minutos: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+/** Depois de quanto tempo do término a programação some da tela inicial. */
+export const SOME_DA_INICIAL_MIN = 60;
+
+const emMinutos = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Término da programação em minutos do dia (pode passar de 1440 se virar a meia-noite):
+ * fim do último item; o horário real marcado vale mais que o estimado.
+ * null quando não há itens com horário.
+ */
+export function terminoEmMinutos(
+  itens: { ordem: number; horario_estimado: string | null; horario_real?: string | null; duracao_minutos: number }[],
+): number | null {
+  const ultimo = [...itens].sort((a, b) => a.ordem - b.ordem).at(-1);
+  const inicio = ultimo?.horario_real ?? ultimo?.horario_estimado;
+  if (!ultimo || !inicio) return null;
+  return emMinutos(inicio) + ultimo.duracao_minutos;
+}
+
+/** A programação de hoje já passou de 1 h depois do término (fuso de Brasília)? */
+export function saiuDaInicial(
+  itens: Parameters<typeof terminoEmMinutos>[0],
+  agora = new Date(),
+): boolean {
+  const fim = terminoEmMinutos(itens);
+  if (fim === null) return false;
+  return relogioBrasilia(agora).minutos >= fim + SOME_DA_INICIAL_MIN;
+}
+
 export function horaAgora(d = new Date()): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

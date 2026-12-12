@@ -8,10 +8,11 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   addMinutes,
   dataLonga,
-  estadoDosItens,
   fmtTime,
+  relogioBrasilia,
+  saiuDaInicial,
+  terminoEmMinutos,
   tipoLabel,
-  todayISO,
 } from "@/lib/programacao";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificacoes } from "@/hooks/use-notificacoes";
@@ -43,7 +44,8 @@ const CAMPOS = "id,titulo,data,tipo,horario_inicio,pregador,tema,status,updated_
 
 function Home() {
   const now = useNow(30_000);
-  const today = todayISO(now);
+  // Data de hoje no fuso de Brasília, seja qual for o fuso do aparelho.
+  const today = relogioBrasilia(now).data;
   const navigate = useNavigate();
   const { user, isStaff, loading } = useAuth();
   const { naoLidas } = useNotificacoes();
@@ -69,25 +71,31 @@ function Home() {
     },
   });
 
-  const hoje = (progs ?? []).filter((p) => p.data === today);
+  const deHoje = (progs ?? []).filter((p) => p.data === today);
   const proximas = (progs ?? []).filter((p) => p.data > today).slice(0, 12);
 
   const { data: itensHoje } = useQuery({
-    queryKey: ["itens-hoje", hoje.map((p) => p.id).join(",")],
-    enabled: hoje.length > 0,
+    queryKey: ["itens-hoje", deHoje.map((p) => p.id).join(",")],
+    enabled: deHoje.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("programacao_itens")
-        .select("id,programacao_id,ordem,atividade,responsavel,duracao_minutos,horario_estimado")
+        .select("id,programacao_id,ordem,atividade,responsavel,duracao_minutos,horario_estimado,horario_real")
         .in(
           "programacao_id",
-          hoje.map((p) => p.id),
+          deHoje.map((p) => p.id),
         )
         .order("ordem");
       if (error) throw error;
       return data ?? [];
     },
   });
+
+  // A programação de hoje sai da tela inicial 1 h depois do término (fim do último item).
+  const itensDe = (id: string) => (itensHoje ?? []).filter((i) => i.programacao_id === id);
+  // Enquanto os itens carregam, não mostra nada de hoje (evita piscar um culto que já terminou).
+  const carregandoHoje = deHoje.length > 0 && !itensHoje;
+  const hoje = itensHoje ? deHoje.filter((p) => !saiuDaInicial(itensDe(p.id), now)) : [];
 
   return (
     <div className="min-h-dvh bg-background pb-24">
@@ -124,7 +132,7 @@ function Home() {
       </Cabecalho>
 
       <main className="max-w-2xl mx-auto px-5 mt-7 space-y-9">
-        {isLoading && <Esqueleto />}
+        {(isLoading || carregandoHoje) && <Esqueleto />}
 
         {hoje.length > 0 && (
           <section aria-labelledby="t-hoje" className="space-y-3">
@@ -132,8 +140,7 @@ function Home() {
               Hoje
             </h2>
             {hoje.map((p) => {
-              const itens = (itensHoje ?? []).filter((i) => i.programacao_id === p.id);
-              return <CartaoHoje key={p.id} prog={p} itens={itens} now={now} />;
+              return <CartaoHoje key={p.id} prog={p} itens={itensDe(p.id)} now={now} />;
             })}
           </section>
         )}
@@ -166,7 +173,7 @@ function Home() {
           </section>
         )}
 
-        {!isLoading && hoje.length === 0 && proximas.length === 0 && (
+        {!isLoading && !carregandoHoje && hoje.length === 0 && proximas.length === 0 && (
           <section className="bg-card border border-border rounded-2xl px-6 py-10 text-center">
             <CalendarPlus className="w-9 h-9 text-muted-foreground/70 mx-auto mb-3" strokeWidth={1.5} />
             <h2 className="font-display text-2xl">Nenhuma programação publicada</h2>
@@ -238,8 +245,10 @@ interface ItemHoje {
   id: string;
   atividade: string;
   responsavel: string | null;
+  ordem: number;
   duracao_minutos: number;
   horario_estimado: string | null;
+  horario_real: string | null;
 }
 
 function CartaoHoje({
@@ -253,10 +262,9 @@ function CartaoHoje({
 }) {
   // O público não vê "o que está acontecendo agora": o culto costuma atrasar e o
   // relógio apontaria o item errado. Esse acompanhamento fica na tela da cerimonialista.
-  const estados = estadoDosItens(itens, prog.data, now);
-  const ultimo = itens[itens.length - 1];
-  const fim = ultimo?.horario_estimado ? addMinutes(ultimo.horario_estimado, ultimo.duracao_minutos) : null;
-  const terminou = itens.length > 0 && itens.every((i) => estados[i.id] === "passado");
+  const termino = terminoEmMinutos(itens);
+  const fim = termino === null ? null : addMinutes("00:00", termino);
+  const terminou = termino !== null && relogioBrasilia(now).minutos >= termino;
 
   let status: React.ReactNode = <>Começa às {fmtTime(prog.horario_inicio)}</>;
   if (terminou && fim) {

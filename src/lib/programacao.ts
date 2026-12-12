@@ -114,6 +114,8 @@ export function horaAgora(d = new Date()): string {
 export const TOLERANCIA_MIN = 2;
 /** A partir de quantos minutos de atraso o alerta fica vermelho. */
 export const ATRASO_GRAVE_MIN = 5;
+/** Quanto tempo depois do fim esperado o painel de horário ainda aparece. */
+const MARGEM_FIM_MIN = 30;
 
 export type SituacaoTempo = "no_horario" | "adiantado" | "atrasado" | "atrasado_grave";
 
@@ -150,6 +152,8 @@ export interface Acompanhamento<T> {
   situacao: SituacaoTempo | null;
   /** Já passou da hora de início, mas nenhum item foi marcado. */
   semMarcacao: boolean;
+  /** O culto já terminou: o painel não precisa mais aparecer. */
+  encerrado: boolean;
   terminoProgramado: string | null;
   terminoPrevisto: string | null;
   /** Diferença entre o início real e o estimado de cada item já marcado. */
@@ -193,15 +197,25 @@ export function acompanharTempo<T extends ItemTempo>(itens: T[], agora: Date): A
 
   let atrasoMin: number | null = null;
   let semMarcacao = false;
+  let encerrado = false;
   if (emAndamento?.horario_real && emAndamento.horario_estimado) {
     const ini = toMinutes(emAndamento.horario_real);
     const fimEstimado = toMinutes(emAndamento.horario_estimado) + emAndamento.duracao_minutos;
     const fimReal = Math.max(ini + emAndamento.duracao_minutos, min);
     atrasoMin = fimReal - fimEstimado;
+    // Terminou: passou meia hora do fim esperado, contando o atraso com que o
+    // último item marcado começou (sem somar o tempo que o relógio correu depois).
+    const atrasoInicio = ini - toMinutes(emAndamento.horario_estimado);
+    encerrado = fimProgramadoMin !== null && min > fimProgramadoMin + Math.max(atrasoInicio, 0) + MARGEM_FIM_MIN;
   } else if (lista[0]?.horario_estimado && min >= toMinutes(lista[0].horario_estimado)) {
-    // O culto já deveria ter começado e ninguém marcou o início.
-    semMarcacao = true;
-    atrasoMin = min - toMinutes(lista[0].horario_estimado);
+    if (fimProgramadoMin !== null && min >= fimProgramadoMin) {
+      // Ninguém marcou nada e já passou do horário de terminar: o culto acabou.
+      encerrado = true;
+    } else {
+      // O culto já deveria ter começado e ninguém marcou o início.
+      semMarcacao = true;
+      atrasoMin = min - toMinutes(lista[0].horario_estimado);
+    }
   }
 
   return {
@@ -211,6 +225,7 @@ export function acompanharTempo<T extends ItemTempo>(itens: T[], agora: Date): A
     atrasoMin,
     situacao: atrasoMin === null ? null : situacaoDe(atrasoMin),
     semMarcacao,
+    encerrado,
     terminoProgramado,
     terminoPrevisto:
       atrasoMin !== null && fimProgramadoMin !== null && terminoProgramado

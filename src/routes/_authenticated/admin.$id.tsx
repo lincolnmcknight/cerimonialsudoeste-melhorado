@@ -355,7 +355,9 @@ function Editor() {
   const ocultos = itens.filter((i) => !i.visivel_publico).length;
   // Acompanhamento do horário: só no dia do culto.
   const ehHoje = prog.data === todayISO(now);
-  const tempo = ehHoje && itens.length > 0 ? acompanharTempo(itens, now) : null;
+  const acomp = ehHoje && itens.length > 0 ? acompanharTempo(itens, now) : null;
+  // Depois que o culto termina, o painel some (os selos "Começou" continuam nos itens).
+  const tempo = acomp && !acomp.encerrado ? acomp : null;
 
   const ferramentas = (
     <div className="space-y-2">
@@ -450,7 +452,7 @@ function Editor() {
                       onComecou={ehHoje ? () => marcarInicio(it) : undefined}
                       previstoAgora={tempo?.previstoAgoraId === it.id}
                       emAndamento={tempo?.emAndamento?.id === it.id}
-                      diffMin={tempo?.diffPorItem[it.id]}
+                      diffMin={acomp?.diffPorItem[it.id]}
                     />
                   ))}
                 </ul>

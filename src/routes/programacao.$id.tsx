@@ -1,9 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { FileArchive, Loader2, Pencil, Printer, Share2, User2, Film } from "lucide-react";
+import { MonitorUp, Pencil, Printer, Share2, User2, Film } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -14,7 +13,7 @@ import {
   fmtTime,
   tipoLabel,
 } from "@/lib/programacao";
-import { downloadLouvorJAZip } from "@/lib/louvorja-export";
+import { enviarParaLouvorJA, INSTALADOR_LOUVORJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
 import { useNow } from "@/hooks/use-now";
 import { BotaoCabecalho, Cabecalho, linkCabecalho } from "@/components/marca";
@@ -31,7 +30,6 @@ function Page() {
   const { id } = Route.useParams();
   const { canExport, isStaff, loading: authLoading } = useAuth();
   const now = useNow(30_000);
-  const [gerando, setGerando] = useState(false);
 
   const { data: prog, isLoading } = useQuery({
     queryKey: ["prog-publica", id],
@@ -107,19 +105,15 @@ function Page() {
     toast.success("Link copiado");
   }
 
-  async function gerarLouvorJA() {
-    if (!prog || gerando) return;
-    setGerando(true);
+  function enviarLouvorJA() {
+    if (!prog) return;
     try {
-      await downloadLouvorJAZip(
-        { titulo: prog.titulo, data: prog.data, tema: prog.tema, pregador: prog.pregador },
-        itens ?? [],
-      );
-      toast.success("Arquivo LouvorJA baixado");
+      enviarParaLouvorJA(prog.id);
+      toast.info("Abrindo o Preparar culto no PC…", {
+        description: "Se nada abrir, instale o Preparar culto neste PC (link logo abaixo do botão).",
+      });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível gerar o arquivo.");
-    } finally {
-      setGerando(false);
+      toast.error(err instanceof Error ? err.message : "Não foi possível abrir o LouvorJA.");
     }
   }
 
@@ -170,16 +164,23 @@ function Page() {
       </Cabecalho>
 
       <main className="max-w-2xl mx-auto px-5 mt-8">
-        {canExport && (
-          <button
-            type="button"
-            onClick={gerarLouvorJA}
-            disabled={gerando}
-            className="no-print mb-6 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-muted transition disabled:opacity-60"
-          >
-            {gerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileArchive className="w-4 h-4" />}
-            Baixar programa para o LouvorJA
-          </button>
+        {!authLoading && canExport && prog.status === "publicado" && (
+          <div className="no-print mb-6">
+            <button
+              type="button"
+              onClick={enviarLouvorJA}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-muted transition"
+            >
+              <MonitorUp className="w-4 h-4" />
+              Enviar para o LouvorJA
+            </button>
+            <p className="mt-2 text-xs text-muted-foreground text-center">
+              Monta a liturgia de {dataLonga(prog.data)} no LouvorJA do PC da projeção.{" "}
+              <a href={INSTALADOR_LOUVORJA} download className="underline underline-offset-2 hover:text-foreground">
+                Instalar no PC da projeção
+              </a>
+            </p>
+          </div>
         )}
 
         {visiveis.length === 0 ? (

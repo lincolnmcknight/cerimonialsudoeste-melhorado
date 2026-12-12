@@ -24,10 +24,10 @@ import {
   Copy,
   Eye,
   EyeOff,
-  FileArchive,
   GripVertical,
   Loader2,
   MessageSquareText,
+  MonitorUp,
   MoreVertical,
   Pencil,
   Plus,
@@ -52,7 +52,7 @@ import {
   recalcularHorarios,
   type TipoCulto,
 } from "@/lib/programacao";
-import { downloadLouvorJAZip } from "@/lib/louvorja-export";
+import { enviarParaLouvorJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
 import {
   BotaoCabecalho,
@@ -99,13 +99,12 @@ function Editor() {
   const { id } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { canCreate } = useAuth();
+  const { canCreate, canExport } = useAuth();
   const [showMeta, setShowMeta] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [timerItem, setTimerItem] = useState<Item | null>(null);
   const [excluindoItem, setExcluindoItem] = useState<Item | null>(null);
   const [askNotify, setAskNotify] = useState<null | "publicada" | "atualizada">(null);
-  const [gerando, setGerando] = useState(false);
   const [publicando, setPublicando] = useState(false);
 
   const { data: prog, isLoading: carregandoProg } = useQuery({
@@ -187,22 +186,16 @@ function Editor() {
     toast.success("Horários recalculados");
   }
 
-  async function gerarLouvorJA() {
-    if (!prog || gerando) return;
-    setGerando(true);
+  function enviarLouvorJA() {
     try {
-      await downloadLouvorJAZip(
-        { titulo: prog.titulo, data: prog.data, tema: prog.tema, pregador: prog.pregador },
-        itens,
-      );
-      toast.success("Arquivo LouvorJA baixado");
+      enviarParaLouvorJA(id);
+      toast.info("Abrindo o Preparar culto no PC…", {
+        description: "Se nada abrir, instale o Preparar culto pela página pública da programação.",
+      });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível gerar o arquivo.");
-    } finally {
-      setGerando(false);
+      toast.error(err instanceof Error ? err.message : "Não foi possível abrir o LouvorJA.");
     }
   }
-
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
@@ -339,15 +332,16 @@ function Editor() {
       <button onClick={recalcular} className={cn(botaoSecundario, "w-full justify-start text-sm py-2.5")}>
         <RefreshCw className="w-4 h-4 text-muted-foreground" /> Recalcular horários
       </button>
-      <button
-        onClick={gerarLouvorJA}
-        disabled={gerando || itens.length === 0}
-        className={cn(botaoSecundario, "w-full justify-start text-sm py-2.5")}
-        title="Baixa um ZIP com um arquivo .txt por item, pronto para o LouvorJA"
-      >
-        {gerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileArchive className="w-4 h-4 text-muted-foreground" />}
-        Baixar para o LouvorJA
-      </button>
+      {canExport && publicada && (
+        <button
+          onClick={enviarLouvorJA}
+          className={cn(botaoSecundario, "w-full justify-start text-sm py-2.5")}
+          title="Monta esta liturgia no LouvorJA do PC da projeção, no dia do culto"
+        >
+          <MonitorUp className="w-4 h-4 text-muted-foreground" />
+          Enviar para o LouvorJA
+        </button>
+      )}
       {publicada && (
         <Link
           to="/programacao/$id"
@@ -793,7 +787,7 @@ function ItemPainel({
             placeholder="Ex.: vídeo, slide, hino 123"
           />
         </Campo>
-        <Campo label="Observação interna" dica="Só a equipe vê. Vai também no arquivo do LouvorJA.">
+        <Campo label="Observação interna" dica="Só a equipe vê.">
           <textarea
             value={form.observacao ?? ""}
             onChange={(e) => setForm({ ...form, observacao: e.target.value })}

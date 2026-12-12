@@ -53,7 +53,7 @@ const PERFIS = [
     icon: Projector,
     perms: [
       "Vê as programações publicadas",
-      "Baixa o programa no formato do LouvorJA",
+      "Envia a programação para o LouvorJA do PC da projeção",
       "Não edita, não publica e não usa o cronômetro",
     ],
   },

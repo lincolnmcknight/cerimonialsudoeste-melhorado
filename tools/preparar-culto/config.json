@@ -1,0 +1,18 @@
+{
+  "supabaseUrl": "https://mncxrqsjueccqcrpvxpt.supabase.co",
+  "supabaseChavePublica": "sb_publishable_drSl4uOHUuNrYkfnUHMr3A_3WiH1o3W",
+  "bancoLouvorJA": "C:\\Program Files (x86)\\Louvor JA\\config\\database.db",
+  "pastaDadosLouvorJA": "%APPDATA%\\LouvorJA",
+  "pastaDownloads": "%USERPROFILE%\\Downloads",
+  "pastaSaida": "%USERPROFILE%\\LouvorJA-Culto\\liturgias",
+  "pastaLetrasModificadas": "%DESKTOP%\\Letras Modificadas",
+  "pastaBackups": "%USERPROFILE%\\LouvorJA-Culto\\backups",
+  "informativo": {
+    "palavraNoNomeDoArquivo": "informativo",
+    "diasParaTras": 14
+  },
+  "provaiEVede": {
+    "palavraNaCategoria": "provai"
+  },
+  "incluirItensSemMidia": true
+}

@@ -53,7 +53,9 @@ export function useAuth() {
   const isAdmin = roles.includes("admin");
   const isStaff = roles.some((r) => r === "admin" || r === "cerimonialista" || r === "editor");
   const canCreate = isAdmin || roles.includes("cerimonialista");
-  const canExport = canCreate || roles.includes("tecnico_projecao");
+  // Enviar a programação para o LouvorJA do PC da projeção: técnico de projeção
+  // (e admin, para suporte).
+  const canExport = isAdmin || roles.includes("tecnico_projecao");
   const nome =
     (user?.user_metadata?.nome as string | undefined) ||
     (user?.user_metadata?.full_name as string | undefined) ||

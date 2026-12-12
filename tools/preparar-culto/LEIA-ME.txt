@@ -1,0 +1,24 @@
+PREPARAR CULTO (LouvorJA)
+=========================
+
+Monta no LouvorJA clássico a liturgia de uma programação publicada no site
+Cerimonial Sudoeste, no dia da semana da programação:
+
+- hinos e músicas, na ordem (hinário novo; antigo só com "HA" ou "hinário antigo");
+- "pasta" depois do nome: usa o .slja da pasta "Letras Modificadas" da Área de Trabalho;
+- Informativo Mundial baixado do blog do Daniel Locutor (português, Full HD);
+- Provai e Vede pelos Itens Agendados do LouvorJA (categoria do ano);
+- os demais itens como anotação.
+
+Antes de gravar, mostra o resumo, pede confirmação e faz backup da liturgia em
+%USERPROFILE%\LouvorJA-Culto\backups.
+
+INSTALAR (uma vez, no PC da projeção)
+1. Precisa do Node.js 22 ou mais novo (https://nodejs.org, versão LTS).
+2. Extraia este zip e dê dois cliques em instalar.cmd.
+
+USAR
+- No site, entre como técnico de projeção, abra a programação e clique em
+  "Enviar para o LouvorJA". O navegador pergunta se pode abrir o programa: confirme.
+- Ou use o atalho "Preparar culto (LouvorJA)" da Área de Trabalho.
+- No LouvorJA, abra a Liturgia e clique no dia do culto.

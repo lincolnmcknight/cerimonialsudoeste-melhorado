@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ErroLeitura, lerPrintComClaude } from "../ler-print.server";
+import { ErroLeitura, lerPrintComIA } from "../ler-print.server";
 
 /**
- * Lê o print de uma programação com IA (Claude, com visão) e devolve os dados
+ * Lê o print de uma programação com IA (Gemini, com visão) e devolve os dados
  * para a cerimonialista revisar. Não grava nada: quem salva é a tela de revisão.
- * Só cerimonialista e admin podem usar (cada leitura custa centavos na API).
+ * Só cerimonialista e admin podem usar (a cota gratuita do Gemini é limitada).
  */
 export const lerPrintProgramacao = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -30,7 +30,7 @@ export const lerPrintProgramacao = createServerFn({ method: "POST" })
     if (!pode) throw new Error("Só a cerimonialista ou um administrador pode criar programação a partir de print.");
 
     try {
-      return await lerPrintComClaude(data);
+      return await lerPrintComIA(data);
     } catch (err) {
       if (err instanceof ErroLeitura) throw new Error(err.message);
       console.error("[ler-print]", err);

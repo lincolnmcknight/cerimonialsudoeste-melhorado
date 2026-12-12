@@ -1,13 +1,18 @@
 import process from "node:process";
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { ITENS_COMUNS } from "./programacao";
 
 // Só roda no servidor (.server.ts): a chave da API nunca vai para o navegador.
 
-export const MODELO_PRINT = "claude-opus-5-5";
+/**
+ * Modelos do Gemini com cota gratuita, em ordem de preferência. Se o primeiro
+ * não estiver disponível (modelo retirado ou cota do dia esgotada), tenta o
+ * próximo. Dá para trocar sem mexer no código com a variável GEMINI_MODEL.
+ */
+const MODELOS_PADRAO = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
-const textoOuNulo = { anyOf: [{ type: "string" }, { type: "null" }] };
+const textoOuNulo = { type: ["string", "null"] };
 
 const SCHEMA = {
   type: "object",
@@ -36,7 +41,7 @@ const SCHEMA = {
       },
     },
   },
-} as const;
+};
 
 const hhmm = z
   .string()
@@ -86,80 +91,82 @@ Escreva tudo em português do Brasil, sem emojis.`;
 
 export class ErroLeitura extends Error {}
 
-export async function lerPrintComClaude(args: {
+function modelos(): string[] {
+  const escolhido = process.env.GEMINI_MODEL?.trim();
+  return escolhido ? [escolhido, ...MODELOS_PADRAO.filter((m) => m !== escolhido)] : MODELOS_PADRAO;
+}
+
+export async function lerPrintComIA(args: {
   imagemBase64: string;
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
   hoje: string;
 }): Promise<LeituraPrint> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new ErroLeitura(
-      "A leitura de prints não está configurada no servidor (falta a variável ANTHROPIC_API_KEY).",
-    );
+    throw new ErroLeitura("A leitura de prints não está configurada no servidor (falta a variável GEMINI_API_KEY).");
   }
-  const client = new Anthropic({ apiKey });
+  const ai = new GoogleGenAI({ apiKey });
 
-  let msg: Anthropic.Beta.BetaMessage;
-  try {
-    msg = await client.beta.messages
-      .stream({
-        model: MODELO_PRINT,
-        max_tokens: 16000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: {
-          effort: "medium",
-          format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> },
-        },
-        system: SISTEMA,
-        messages: [
+  let texto: string | undefined;
+  let ultimoErro: unknown;
+  for (const model of modelos()) {
+    try {
+      const r = await ai.models.generateContent({
+        model,
+        contents: [
           {
             role: "user",
-            content: [
-              { type: "image", source: { type: "base64", media_type: args.mediaType, data: args.imagemBase64 } },
-              { type: "text", text: `Data de referência (hoje): ${args.hoje}. Transcreva esta programação.` },
+            parts: [
+              { inlineData: { mimeType: args.mediaType, data: args.imagemBase64 } },
+              { text: `Data de referência (hoje): ${args.hoje}. Transcreva esta programação.` },
             ],
           },
         ],
-      })
-      .finalMessage();
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) {
-      throw new ErroLeitura("A chave da API da Anthropic configurada no servidor é inválida.");
-    }
-    if (err instanceof Anthropic.RateLimitError) {
-      throw new ErroLeitura("Muitas leituras ao mesmo tempo. Espere um minuto e tente de novo.");
-    }
-    if (err instanceof Anthropic.PermissionDeniedError) {
-      console.error("[ler-print]", err.status, err.message);
-      throw new ErroLeitura("A chave da Anthropic não tem permissão para usar este modelo. Confira a conta no Console.");
-    }
-    if (err instanceof Anthropic.BadRequestError) {
-      console.error("[ler-print]", err.status, err.message);
-      if (/credit balance|billing|purchase credits/i.test(err.message)) {
-        throw new ErroLeitura(
-          "A conta da Anthropic está sem crédito. Adicione saldo em platform.claude.com (Billing) e tente de novo.",
-        );
+        config: {
+          systemInstruction: SISTEMA,
+          responseMimeType: "application/json",
+          responseJsonSchema: SCHEMA,
+          temperature: 0,
+        },
+      });
+      texto = r.text;
+      ultimoErro = undefined;
+      break;
+    } catch (err) {
+      ultimoErro = err;
+      // Modelo inexistente/retirado (404) ou cota do modelo esgotada (429): tenta o próximo.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 429 || err.status === 503)) {
+        console.error("[ler-print]", model, err.status, err.message);
+        continue;
       }
-      if (/image/i.test(err.message)) {
-        throw new ErroLeitura("A IA não aceitou esta imagem. Tente outro print.");
-      }
-      throw new ErroLeitura(`A IA recusou o pedido: ${err.message.slice(0, 200)}`);
+      break;
     }
-    if (err instanceof Anthropic.APIError) {
+  }
+
+  if (ultimoErro) {
+    const err = ultimoErro;
+    if (err instanceof ApiError) {
       console.error("[ler-print]", err.status, err.message);
+      if (err.status === 400 && /api key/i.test(err.message)) {
+        throw new ErroLeitura("A chave do Gemini configurada no servidor é inválida.");
+      }
+      if (err.status === 401 || err.status === 403) {
+        throw new ErroLeitura("A chave do Gemini configurada no servidor é inválida ou não tem permissão.");
+      }
+      if (err.status === 429) {
+        throw new ErroLeitura("A cota gratuita do Gemini de hoje acabou. Tente de novo mais tarde ou amanhã.");
+      }
+      if (err.status === 400) {
+        throw new ErroLeitura(`A IA recusou o pedido: ${err.message.slice(0, 200)}`);
+      }
       throw new ErroLeitura("O serviço de IA está indisponível agora. Tente de novo em instantes.");
     }
     throw err;
   }
 
-  if (msg.stop_reason === "refusal") {
+  if (!texto) {
     throw new ErroLeitura("A IA não conseguiu ler esta imagem. Tente outro print.");
   }
-  if (msg.stop_reason === "max_tokens") {
-    throw new ErroLeitura("A programação é longa demais para ler de uma vez. Tente cortar o print em partes.");
-  }
-  const texto = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
   let json: unknown;
   try {
     json = JSON.parse(texto);

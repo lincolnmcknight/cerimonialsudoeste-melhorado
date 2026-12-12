@@ -251,22 +251,15 @@ function CartaoHoje({
   itens: ItemHoje[];
   now: Date;
 }) {
+  // O público não vê "o que está acontecendo agora": o culto costuma atrasar e o
+  // relógio apontaria o item errado. Esse acompanhamento fica na tela da cerimonialista.
   const estados = estadoDosItens(itens, prog.data, now);
-  const atual = itens.find((i) => estados[i.id] === "agora");
   const ultimo = itens[itens.length - 1];
   const fim = ultimo?.horario_estimado ? addMinutes(ultimo.horario_estimado, ultimo.duracao_minutos) : null;
   const terminou = itens.length > 0 && itens.every((i) => estados[i.id] === "passado");
 
   let status: React.ReactNode = <>Começa às {fmtTime(prog.horario_inicio)}</>;
-  if (atual) {
-    status = (
-      <>
-        <span className="inline-block w-2 h-2 rounded-full bg-gold mr-2 align-middle animate-pulse" />
-        Agora: <strong className="font-semibold text-white">{atual.atividade}</strong>
-        {atual.responsavel ? `, com ${atual.responsavel}` : ""}
-      </>
-    );
-  } else if (terminou && fim) {
+  if (terminou && fim) {
     status = <>Encerrado por volta das {fim}</>;
   }
 

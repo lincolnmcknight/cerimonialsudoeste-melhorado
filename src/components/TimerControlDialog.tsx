@@ -28,7 +28,16 @@ interface Session {
   item_id: string | null;
 }
 
-export function TimerControlDialog({ item, onClose }: { item: Item; onClose: () => void }) {
+export function TimerControlDialog({
+  item,
+  onClose,
+  onIniciar,
+}: {
+  item: Item;
+  onClose: () => void;
+  /** Chamado quando o cronômetro é iniciado (não ao continuar depois de pausar). */
+  onIniciar?: () => void;
+}) {
   const { user } = useAuth();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -122,6 +131,7 @@ export function TimerControlDialog({ item, onClose }: { item: Item; onClose: () 
 
   const iniciar = () => {
     const seg = (Number(duracaoMin) || 1) * 60;
+    onIniciar?.();
     return update({
       duration_seconds: seg,
       remaining_seconds: seg,

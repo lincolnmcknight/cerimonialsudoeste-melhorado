@@ -105,6 +105,121 @@ export function recalcularHorarios<T extends ProgItemLike>(
   });
 }
 
+/** "HH:MM" da hora local. */
+export function horaAgora(d = new Date()): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Até quantos minutos de diferença o culto ainda está "no horário". */
+export const TOLERANCIA_MIN = 2;
+/** A partir de quantos minutos de atraso o alerta fica vermelho. */
+export const ATRASO_GRAVE_MIN = 5;
+
+export type SituacaoTempo = "no_horario" | "adiantado" | "atrasado" | "atrasado_grave";
+
+export function situacaoDe(diffMin: number): SituacaoTempo {
+  if (diffMin < -TOLERANCIA_MIN) return "adiantado";
+  if (diffMin <= TOLERANCIA_MIN) return "no_horario";
+  return diffMin <= ATRASO_GRAVE_MIN ? "atrasado" : "atrasado_grave";
+}
+
+/** "+4 min", "−2 min", "0 min" */
+export function diffTexto(diffMin: number): string {
+  if (diffMin > 0) return `+${diffMin} min`;
+  if (diffMin < 0) return `−${Math.abs(diffMin)} min`;
+  return "0 min";
+}
+
+interface ItemTempo {
+  id: string;
+  ordem: number;
+  duracao_minutos: number;
+  horario_estimado: string | null;
+  horario_real: string | null;
+}
+
+export interface Acompanhamento<T> {
+  /** Item em que o culto deveria estar agora, pelo relógio e pela programação. */
+  previstoAgoraId: string | null;
+  /** Último item marcado como iniciado (onde o culto realmente está). */
+  emAndamento: T | null;
+  /** Próximo item a ser marcado como iniciado. */
+  proximo: T | null;
+  /** Atraso projetado, em minutos (negativo = adiantado). null antes do culto começar. */
+  atrasoMin: number | null;
+  situacao: SituacaoTempo | null;
+  /** Já passou da hora de início, mas nenhum item foi marcado. */
+  semMarcacao: boolean;
+  terminoProgramado: string | null;
+  terminoPrevisto: string | null;
+  /** Diferença entre o início real e o estimado de cada item já marcado. */
+  diffPorItem: Record<string, number>;
+}
+
+/**
+ * Compara a programação com o que de fato aconteceu (horario_real de cada
+ * item) para dizer se o culto está no horário, adiantado ou atrasado.
+ *
+ * O atraso projetado considera o item em andamento: se ele começou 3 min
+ * depois do previsto, o próximo começa 3 min atrasado; se ele está passando
+ * da sua duração, cada minuto a mais soma ao atraso.
+ */
+export function acompanharTempo<T extends ItemTempo>(itens: T[], agora: Date): Acompanhamento<T> {
+  const lista = [...itens].sort((a, b) => a.ordem - b.ordem);
+  const min = agora.getHours() * 60 + agora.getMinutes();
+
+  const previsto = lista.find((i) => {
+    const ini = toMinutes(i.horario_estimado);
+    return min >= ini && min < ini + i.duracao_minutos;
+  });
+
+  const diffPorItem: Record<string, number> = {};
+  lista.forEach((i) => {
+    if (i.horario_real && i.horario_estimado) {
+      diffPorItem[i.id] = toMinutes(i.horario_real) - toMinutes(i.horario_estimado);
+    }
+  });
+
+  let idxAtual = -1;
+  lista.forEach((i, idx) => {
+    if (i.horario_real) idxAtual = idx;
+  });
+  const emAndamento = idxAtual >= 0 ? lista[idxAtual] : null;
+  const proximo = lista[idxAtual + 1] ?? null;
+
+  const ultimo = lista[lista.length - 1];
+  const fimProgramadoMin = ultimo?.horario_estimado ? toMinutes(ultimo.horario_estimado) + ultimo.duracao_minutos : null;
+  const terminoProgramado = ultimo?.horario_estimado ? addMinutes(ultimo.horario_estimado, ultimo.duracao_minutos) : null;
+
+  let atrasoMin: number | null = null;
+  let semMarcacao = false;
+  if (emAndamento?.horario_real && emAndamento.horario_estimado) {
+    const ini = toMinutes(emAndamento.horario_real);
+    const fimEstimado = toMinutes(emAndamento.horario_estimado) + emAndamento.duracao_minutos;
+    const fimReal = Math.max(ini + emAndamento.duracao_minutos, min);
+    atrasoMin = fimReal - fimEstimado;
+  } else if (lista[0]?.horario_estimado && min >= toMinutes(lista[0].horario_estimado)) {
+    // O culto já deveria ter começado e ninguém marcou o início.
+    semMarcacao = true;
+    atrasoMin = min - toMinutes(lista[0].horario_estimado);
+  }
+
+  return {
+    previstoAgoraId: previsto?.id ?? null,
+    emAndamento,
+    proximo,
+    atrasoMin,
+    situacao: atrasoMin === null ? null : situacaoDe(atrasoMin),
+    semMarcacao,
+    terminoProgramado,
+    terminoPrevisto:
+      atrasoMin !== null && fimProgramadoMin !== null && terminoProgramado
+        ? addMinutes(terminoProgramado, atrasoMin)
+        : terminoProgramado,
+    diffPorItem,
+  };
+}
+
 export type EstadoItem = "passado" | "agora" | "futuro";
 
 /**

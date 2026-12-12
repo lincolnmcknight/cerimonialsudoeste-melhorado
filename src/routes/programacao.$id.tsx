@@ -5,19 +5,10 @@ import { ptBR } from "date-fns/locale";
 import { MonitorUp, Pencil, Printer, Share2, User2, Film } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  addMinutes,
-  dataLonga,
-  duracaoTexto,
-  estadoDosItens,
-  fmtTime,
-  tipoLabel,
-} from "@/lib/programacao";
+import { addMinutes, dataLonga, duracaoTexto, fmtTime, tipoLabel } from "@/lib/programacao";
 import { enviarParaLouvorJA, INSTALADOR_LOUVORJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
-import { useNow } from "@/hooks/use-now";
 import { BotaoCabecalho, Cabecalho, linkCabecalho } from "@/components/marca";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/programacao/$id")({
   component: Page,
@@ -29,7 +20,6 @@ export const Route = createFileRoute("/programacao/$id")({
 function Page() {
   const { id } = Route.useParams();
   const { canExport, isStaff, loading: authLoading } = useAuth();
-  const now = useNow(30_000);
 
   const { data: prog, isLoading } = useQuery({
     queryKey: ["prog-publica", id],
@@ -84,7 +74,6 @@ function Page() {
   }
 
   const visiveis = (itens ?? []).filter((i) => i.visivel_publico);
-  const estados = estadoDosItens(visiveis, prog.data, now);
   const ultimo = visiveis[visiveis.length - 1];
   const fim = ultimo?.horario_estimado ? addMinutes(ultimo.horario_estimado, ultimo.duracao_minutos) : null;
 
@@ -193,34 +182,15 @@ function Page() {
             <ol className="relative">
               <div className="absolute left-[4.5625rem] top-3 bottom-3 w-0.5 trilho rounded" aria-hidden />
               {visiveis.map((it) => {
-                const estado = estados[it.id];
                 return (
-                  <li
-                    key={it.id}
-                    className={cn("relative grid grid-cols-[3.75rem_1.75rem_1fr] items-start", estado === "passado" && "opacity-55")}
-                    aria-current={estado === "agora" ? "step" : undefined}
-                  >
+                  <li key={it.id} className="relative grid grid-cols-[3.75rem_1.75rem_1fr] items-start">
                     <div className="pt-3.5 text-right font-display text-xl leading-none tabular text-noite">
                       {fmtTime(it.horario_estimado)}
                     </div>
                     <div className="flex justify-center pt-4">
-                      <span
-                        className={cn(
-                          "w-3 h-3 rounded-full marco relative z-[1]",
-                          estado === "agora" && "marco-agora",
-                          estado === "passado" && "marco-passado",
-                        )}
-                      />
+                      <span className="w-3 h-3 rounded-full marco relative z-[1]" />
                     </div>
-                    <div
-                      className={cn(
-                        "mb-2.5 rounded-xl px-4 py-3",
-                        estado === "agora" ? "bg-card border-2 border-gold shadow-sm" : "bg-card border border-border",
-                      )}
-                    >
-                      {estado === "agora" && (
-                        <div className="text-xs font-semibold text-[#9a6a12] mb-0.5">Acontecendo agora</div>
-                      )}
+                    <div className="mb-2.5 rounded-xl px-4 py-3 bg-card border border-border">
                       <div className="flex items-baseline justify-between gap-3">
                         <div className="font-medium leading-snug">{it.atividade}</div>
                         <div className="text-xs text-muted-foreground shrink-0 tabular">

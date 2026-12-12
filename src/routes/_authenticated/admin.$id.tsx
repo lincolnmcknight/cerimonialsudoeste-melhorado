@@ -21,6 +21,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   BellRing,
+  CirclePlay,
+  Clock,
   Copy,
   Eye,
   EyeOff,
@@ -45,15 +47,22 @@ import { TimerControlDialog } from "@/components/TimerControlDialog";
 import {
   ITENS_COMUNS,
   TIPOS_CULTO,
+  acompanharTempo,
   addMinutes,
   dataLonga,
+  diffTexto,
   duracaoTexto,
   fmtTime,
+  horaAgora,
   recalcularHorarios,
+  situacaoDe,
+  todayISO,
   type TipoCulto,
 } from "@/lib/programacao";
+import { CORES_SITUACAO, PainelTempo } from "@/components/PainelTempo";
 import { enviarParaLouvorJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
+import { useNow } from "@/hooks/use-now";
 import {
   BotaoCabecalho,
   Cabecalho,
@@ -106,6 +115,7 @@ function Editor() {
   const [excluindoItem, setExcluindoItem] = useState<Item | null>(null);
   const [askNotify, setAskNotify] = useState<null | "publicada" | "atualizada">(null);
   const [publicando, setPublicando] = useState(false);
+  const now = useNow(15_000);
 
   const { data: prog, isLoading: carregandoProg } = useQuery({
     queryKey: ["prog", id],
@@ -184,6 +194,23 @@ function Editor() {
     await salvarOrdem(itens);
     atualizarLista();
     toast.success("Horários recalculados");
+  }
+
+  /** Grava a hora em que o item começou de fato (horario_real). */
+  async function marcarInicio(it: Item, hora: string | null = horaAgora(), avisar = true) {
+    const anterior = it.horario_real;
+    setItens((l) => l.map((x) => (x.id === it.id ? { ...x, horario_real: hora } : x)));
+    const { error } = await supabase.from("programacao_itens").update({ horario_real: hora }).eq("id", it.id);
+    if (error) {
+      setItens((l) => l.map((x) => (x.id === it.id ? { ...x, horario_real: anterior } : x)));
+      return toast.error(error.message);
+    }
+    atualizarLista();
+    if (avisar && hora) {
+      toast.success(`“${it.atividade}” começou às ${hora}`, {
+        action: { label: "Desfazer", onClick: () => marcarInicio({ ...it, horario_real: hora }, anterior, false) },
+      });
+    }
   }
 
   function enviarLouvorJA() {
@@ -326,6 +353,9 @@ function Editor() {
 
   const publicada = prog.status === "publicado";
   const ocultos = itens.filter((i) => !i.visivel_publico).length;
+  // Acompanhamento do horário: só no dia do culto.
+  const ehHoje = prog.data === todayISO(now);
+  const tempo = ehHoje && itens.length > 0 ? acompanharTempo(itens, now) : null;
 
   const ferramentas = (
     <div className="space-y-2">
@@ -396,6 +426,7 @@ function Editor() {
 
       <main className="max-w-5xl mx-auto px-4 sm:px-5 mt-6 pb-48 lg:grid lg:grid-cols-[1fr_17rem] lg:gap-8">
         <section aria-label="Ordem do culto">
+          {tempo && <PainelTempo tempo={tempo} onComecou={(it) => marcarInicio(it)} />}
           {itens.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
               <p className="font-display text-2xl">A ordem do culto está vazia</p>
@@ -416,6 +447,10 @@ function Editor() {
                       onToggleVis={() => toggleVisibilidade(it)}
                       onDuplicate={() => duplicateItem(it)}
                       onTimer={() => setTimerItem(it)}
+                      onComecou={ehHoje ? () => marcarInicio(it) : undefined}
+                      previstoAgora={tempo?.previstoAgoraId === it.id}
+                      emAndamento={tempo?.emAndamento?.id === it.id}
+                      diffMin={tempo?.diffPorItem[it.id]}
                     />
                   ))}
                 </ul>
@@ -520,7 +555,18 @@ function Editor() {
         />
       )}
 
-      {timerItem && <TimerControlDialog item={timerItem} onClose={() => setTimerItem(null)} />}
+      {timerItem && (
+        <TimerControlDialog
+          item={timerItem}
+          onClose={() => setTimerItem(null)}
+          onIniciar={() => {
+            // Iniciar o cronômetro no dia do culto marca que o item começou
+            // (só na primeira vez, para não perder a hora real ao reiniciar).
+            const atual = itens.find((i) => i.id === timerItem.id);
+            if (ehHoje && atual && !atual.horario_real) marcarInicio(atual);
+          }}
+        />
+      )}
 
       <Confirmar
         aberto={!!excluindoItem}
@@ -562,6 +608,10 @@ function SortableItem({
   onToggleVis,
   onDuplicate,
   onTimer,
+  onComecou,
+  previstoAgora = false,
+  emAndamento = false,
+  diffMin,
 }: {
   item: Item;
   onEdit: () => void;
@@ -569,6 +619,10 @@ function SortableItem({
   onToggleVis: () => void;
   onDuplicate: () => void;
   onTimer: () => void;
+  onComecou?: () => void;
+  previstoAgora?: boolean;
+  emAndamento?: boolean;
+  diffMin?: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const style = {
@@ -583,8 +637,10 @@ function SortableItem({
       style={style}
       className={cn(
         "relative bg-card border border-border rounded-xl flex items-stretch",
+        emAndamento && "border-anil ring-1 ring-anil",
         isDragging ? "shadow-2xl ring-2 ring-anil" : "",
       )}
+      aria-current={emAndamento ? "step" : undefined}
     >
       <button
         {...attributes}
@@ -605,6 +661,23 @@ function SortableItem({
           <div className="text-xs text-muted-foreground mt-1 tabular">{item.duracao_minutos} min</div>
         </div>
         <div className="min-w-0 flex-1">
+          {(emAndamento || previstoAgora) && (
+            <div className="flex flex-wrap gap-1.5 mb-1">
+              {emAndamento && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-anil text-white">
+                  <CirclePlay className="w-3 h-3" /> Em andamento
+                </span>
+              )}
+              {previstoAgora && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-gold text-[#7a520c] bg-gold/10"
+                  title="Pelo horário da programação, o culto deveria estar neste item agora"
+                >
+                  <Clock className="w-3 h-3" /> Previsto para agora
+                </span>
+              )}
+            </div>
+          )}
           <div className={cn("font-medium leading-snug break-words", !item.visivel_publico && "text-muted-foreground")}>
             {item.atividade}
           </div>
@@ -627,8 +700,15 @@ function SortableItem({
                 </span>
               )}
               {item.horario_real && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-gold/20 text-[#7a520c]">
-                  Real {fmtTime(item.horario_real)}
+                <span
+                  className={cn(
+                    "text-[11px] px-2 py-0.5 rounded-full tabular",
+                    diffMin === undefined ? "bg-gold/20 text-[#7a520c]" : CORES_SITUACAO[situacaoDe(diffMin)].selo,
+                  )}
+                  title="Hora em que este item começou de fato, comparada com o horário previsto"
+                >
+                  Começou {fmtTime(item.horario_real)}
+                  {diffMin !== undefined && ` (${diffTexto(diffMin)})`}
                 </span>
               )}
             </div>
@@ -653,6 +733,11 @@ function SortableItem({
             <MoreVertical className="w-[18px] h-[18px]" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
+            {onComecou && (
+              <DropdownMenuItem onClick={onComecou}>
+                <CirclePlay className="w-4 h-4" /> Começou agora
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={onEdit}>
               <Pencil className="w-4 h-4" /> Editar
             </DropdownMenuItem>

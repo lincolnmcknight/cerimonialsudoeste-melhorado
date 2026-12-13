@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bell, ChevronRight, LogIn, LogOut, CalendarPlus } from "lucide-react";
@@ -18,6 +18,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificacoes } from "@/hooks/use-notificacoes";
 import { useNow } from "@/hooks/use-now";
+import { useAoVivo } from "@/lib/ao-vivo";
 import { InstallPWA } from "@/components/InstallPWA";
 import {
   BotaoCabecalho,
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/")({
 const CAMPOS = "id,titulo,data,tipo,horario_inicio,pregador,tema,status,updated_at";
 
 function Home() {
-  const now = useNow(30_000);
+  const now = useNow(5_000);
   // Data de hoje no fuso de Brasília, seja qual for o fuso do aparelho.
   const today = relogioBrasilia(now).data;
   const navigate = useNavigate();
@@ -90,9 +91,12 @@ function Home() {
       if (error) throw error;
       return data ?? [];
     },
-    // Atualiza para mostrar o item que a cerimonialista marcou como começado.
-    refetchInterval: 30_000,
+    // Reserva: se o aviso instantâneo falhar, recarrega a cada 60 s.
+    refetchInterval: 60_000,
   });
+  // Aviso instantâneo: a cerimonialista marcou um item de hoje, recarrega na hora.
+  const queryClient = useQueryClient();
+  useAoVivo(() => queryClient.invalidateQueries({ queryKey: ["itens-hoje"] }));
 
   // A programação de hoje sai da tela inicial 1 h depois do término (fim do último item).
   const itensDe = (id: string) => (itensHoje ?? []).filter((i) => i.programacao_id === id);

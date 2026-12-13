@@ -105,9 +105,11 @@ export function recalcularHorarios<T extends ProgItemLike>(
   });
 }
 
-/** "HH:MM" da hora local. */
-/** Data (AAAA-MM-DD) e minutos do dia no fuso de Brasília, seja qual for o fuso do aparelho. */
-export function relogioBrasilia(d = new Date()): { data: string; minutos: number } {
+/**
+ * Data (AAAA-MM-DD), minutos do dia (inteiro), minutos exatos (com segundos) e hora "HH:MM:SS"
+ * no fuso de Brasília, seja qual for o fuso do aparelho.
+ */
+export function relogioBrasilia(d = new Date()): { data: string; minutos: number; minutosExatos: number; hora: string } {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Sao_Paulo",
@@ -116,20 +118,28 @@ export function relogioBrasilia(d = new Date()): { data: string; minutos: number
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
       hourCycle: "h23",
     })
       .formatToParts(d)
       .map((x) => [x.type, x.value]),
   );
-  return { data: `${p.year}-${p.month}-${p.day}`, minutos: Number(p.hour) * 60 + Number(p.minute) };
+  const minutos = Number(p.hour) * 60 + Number(p.minute);
+  return {
+    data: `${p.year}-${p.month}-${p.day}`,
+    minutos,
+    minutosExatos: minutos + Number(p.second) / 60,
+    hora: `${p.hour}:${p.minute}:${p.second}`,
+  };
 }
 
 /** Depois de quanto tempo do término a programação some da tela inicial. */
 export const SOME_DA_INICIAL_MIN = 60;
 
+/** "HH:MM" ou "HH:MM:SS" em minutos do dia (com fração dos segundos). */
 const emMinutos = (t: string) => {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+  const [h, m, s = 0] = t.split(":").map(Number);
+  return h * 60 + m + s / 60;
 };
 
 /**
@@ -156,14 +166,11 @@ export function saiuDaInicial(
   return relogioBrasilia(agora).minutos >= fim + SOME_DA_INICIAL_MIN;
 }
 
-/** Depois do fim previsto de um item marcado, por quanto tempo ele ainda conta como "agora" (se o próximo não foi marcado). */
-const TOLERANCIA_AGORA_MIN = 30;
-
 /**
  * O item que a cerimonialista marcou como começado ("Começou agora") e que ainda está em andamento,
  * para mostrar ao público. Só no dia da programação (fuso de Brasília). É o último item, pela ordem,
- * com horário real; deixa de valer quando o tempo dele passa (com folga de 30 min, exceto o último
- * item, que acaba no fim previsto). null se nada foi marcado ou se já acabou.
+ * com horário real; vale só pela duração do item, contada do momento em que foi marcado (se ela
+ * esquecer de marcar o próximo, o destaque some sozinho). null se nada foi marcado ou se já acabou.
  */
 export function itemAcontecendo<
   T extends { ordem: number; horario_real?: string | null; duracao_minutos: number },
@@ -178,13 +185,13 @@ export function itemAcontecendo<
   if (idx < 0) return null;
   const atual = ordenados[idx];
   const inicio = emMinutos(atual.horario_real!);
-  const ehUltimo = idx === ordenados.length - 1;
-  const ate = inicio + atual.duracao_minutos + (ehUltimo ? 0 : TOLERANCIA_AGORA_MIN);
-  return relogio.minutos >= inicio && relogio.minutos < ate ? atual : null;
+  const ate = inicio + atual.duracao_minutos;
+  return relogio.minutosExatos >= inicio && relogio.minutosExatos < ate ? atual : null;
 }
 
+/** Hora atual "HH:MM:SS" no fuso de Brasília (para marcar o início real de um item). */
 export function horaAgora(d = new Date()): string {
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return relogioBrasilia(d).hora;
 }
 
 /** Até quantos minutos de diferença o culto ainda está "no horário". */

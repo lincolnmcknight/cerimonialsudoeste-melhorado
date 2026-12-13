@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { MonitorUp, Pencil, Printer, Share2, User2, Film } from "lucide-react";
@@ -15,6 +15,7 @@ import {
   tipoLabel,
 } from "@/lib/programacao";
 import { useNow } from "@/hooks/use-now";
+import { useAoVivo } from "@/lib/ao-vivo";
 import { cn } from "@/lib/utils";
 import { enviarParaLouvorJA, INSTALADOR_LOUVORJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
@@ -55,10 +56,16 @@ function Page() {
       if (error) throw error;
       return data ?? [];
     },
-    // No dia do culto, atualiza a cada 20 s para mostrar o item que a cerimonialista marcou.
-    refetchInterval: () => (prog && prog.data === relogioBrasilia().data ? 20_000 : false),
+    // Reserva: se o aviso instantâneo falhar, no dia do culto recarrega a cada 60 s.
+    refetchInterval: () => (prog && prog.data === relogioBrasilia().data ? 60_000 : false),
   });
-  const now = useNow(15_000);
+  // Aviso instantâneo: a cerimonialista marcou um item, recarrega na hora.
+  const queryClient = useQueryClient();
+  useAoVivo((programacaoId) => {
+    if (programacaoId === id) queryClient.invalidateQueries({ queryKey: ["itens", id] });
+  });
+  // Relógio curto para o destaque sumir assim que o tempo do item acaba.
+  const now = useNow(2_000);
 
   if (isLoading) {
     return (

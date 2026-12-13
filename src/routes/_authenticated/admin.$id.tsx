@@ -61,6 +61,7 @@ import {
 } from "@/lib/programacao";
 import { CORES_SITUACAO, PainelTempo } from "@/components/PainelTempo";
 import { enviarParaLouvorJA } from "@/lib/louvorja-export";
+import { avisarPublico } from "@/lib/ao-vivo";
 import { useAuth } from "@/hooks/use-auth";
 import { useNow } from "@/hooks/use-now";
 import {
@@ -206,8 +207,10 @@ function Editor() {
       return toast.error(error.message);
     }
     atualizarLista();
+    // Avisa na hora quem está com a programação aberta (público).
+    void avisarPublico(id);
     if (avisar && hora) {
-      toast.success(`“${it.atividade}” começou às ${hora}`, {
+      toast.success(`“${it.atividade}” começou às ${fmtTime(hora)}`, {
         action: { label: "Desfazer", onClick: () => marcarInicio({ ...it, horario_real: hora }, anterior, false) },
       });
     }
@@ -535,6 +538,7 @@ function Editor() {
               await salvarOrdem(lista);
             }
             atualizarLista();
+            void avisarPublico(id);
           }}
         />
       )}

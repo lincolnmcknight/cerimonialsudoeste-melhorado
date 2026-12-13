@@ -156,6 +156,33 @@ export function saiuDaInicial(
   return relogioBrasilia(agora).minutos >= fim + SOME_DA_INICIAL_MIN;
 }
 
+/** Depois do fim previsto de um item marcado, por quanto tempo ele ainda conta como "agora" (se o próximo não foi marcado). */
+const TOLERANCIA_AGORA_MIN = 30;
+
+/**
+ * O item que a cerimonialista marcou como começado ("Começou agora") e que ainda está em andamento,
+ * para mostrar ao público. Só no dia da programação (fuso de Brasília). É o último item, pela ordem,
+ * com horário real; deixa de valer quando o tempo dele passa (com folga de 30 min, exceto o último
+ * item, que acaba no fim previsto). null se nada foi marcado ou se já acabou.
+ */
+export function itemAcontecendo<
+  T extends { ordem: number; horario_real?: string | null; duracao_minutos: number },
+>(itens: T[], dataISO: string, agora = new Date()): T | null {
+  const relogio = relogioBrasilia(agora);
+  if (dataISO !== relogio.data) return null;
+  const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem);
+  let idx = -1;
+  ordenados.forEach((it, i) => {
+    if (it.horario_real) idx = i;
+  });
+  if (idx < 0) return null;
+  const atual = ordenados[idx];
+  const inicio = emMinutos(atual.horario_real!);
+  const ehUltimo = idx === ordenados.length - 1;
+  const ate = inicio + atual.duracao_minutos + (ehUltimo ? 0 : TOLERANCIA_AGORA_MIN);
+  return relogio.minutos >= inicio && relogio.minutos < ate ? atual : null;
+}
+
 export function horaAgora(d = new Date()): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

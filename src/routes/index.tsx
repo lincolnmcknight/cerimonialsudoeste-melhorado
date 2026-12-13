@@ -9,6 +9,7 @@ import {
   addMinutes,
   dataLonga,
   fmtTime,
+  itemAcontecendo,
   relogioBrasilia,
   saiuDaInicial,
   terminoEmMinutos,
@@ -80,7 +81,7 @@ function Home() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("programacao_itens")
-        .select("id,programacao_id,ordem,atividade,responsavel,duracao_minutos,horario_estimado,horario_real")
+        .select("id,programacao_id,ordem,atividade,responsavel,duracao_minutos,horario_estimado,horario_real,visivel_publico")
         .in(
           "programacao_id",
           deHoje.map((p) => p.id),
@@ -89,6 +90,8 @@ function Home() {
       if (error) throw error;
       return data ?? [];
     },
+    // Atualiza para mostrar o item que a cerimonialista marcou como começado.
+    refetchInterval: 30_000,
   });
 
   // A programação de hoje sai da tela inicial 1 h depois do término (fim do último item).
@@ -249,6 +252,7 @@ interface ItemHoje {
   duracao_minutos: number;
   horario_estimado: string | null;
   horario_real: string | null;
+  visivel_publico: boolean;
 }
 
 function CartaoHoje({
@@ -267,7 +271,15 @@ function CartaoHoje({
   const terminou = termino !== null && relogioBrasilia(now).minutos >= termino;
 
   let status: React.ReactNode = <>Começa às {fmtTime(prog.horario_inicio)}</>;
-  if (terminou && fim) {
+  const marcado = itemAcontecendo(itens, prog.data, now);
+  if (marcado?.visivel_publico) {
+    status = (
+      <span className="inline-flex items-center gap-2 min-w-0">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-[#ff6b8b] animate-pulse" aria-hidden />
+        <span className="truncate">Agora: {marcado.atividade}</span>
+      </span>
+    );
+  } else if (terminou && fim) {
     status = <>Encerrado por volta das {fim}</>;
   }
 

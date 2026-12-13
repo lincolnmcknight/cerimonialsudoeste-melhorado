@@ -5,7 +5,17 @@ import { ptBR } from "date-fns/locale";
 import { MonitorUp, Pencil, Printer, Share2, User2, Film } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { addMinutes, dataLonga, duracaoTexto, fmtTime, tipoLabel } from "@/lib/programacao";
+import {
+  addMinutes,
+  dataLonga,
+  duracaoTexto,
+  fmtTime,
+  itemAcontecendo,
+  relogioBrasilia,
+  tipoLabel,
+} from "@/lib/programacao";
+import { useNow } from "@/hooks/use-now";
+import { cn } from "@/lib/utils";
 import { enviarParaLouvorJA, INSTALADOR_LOUVORJA } from "@/lib/louvorja-export";
 import { useAuth } from "@/hooks/use-auth";
 import { BotaoCabecalho, Cabecalho, linkCabecalho } from "@/components/marca";
@@ -45,7 +55,10 @@ function Page() {
       if (error) throw error;
       return data ?? [];
     },
+    // No dia do culto, atualiza a cada 20 s para mostrar o item que a cerimonialista marcou.
+    refetchInterval: () => (prog && prog.data === relogioBrasilia().data ? 20_000 : false),
   });
+  const now = useNow(15_000);
 
   if (isLoading) {
     return (
@@ -76,6 +89,9 @@ function Page() {
   const visiveis = (itens ?? []).filter((i) => i.visivel_publico);
   const ultimo = visiveis[visiveis.length - 1];
   const fim = ultimo?.horario_estimado ? addMinutes(ultimo.horario_estimado, ultimo.duracao_minutos) : null;
+  // Item marcado pela cerimonialista com "Começou agora" (só se ele for visível ao público).
+  const marcado = itemAcontecendo(itens ?? [], prog.data, now);
+  const atual = marcado?.visivel_publico ? marcado : null;
 
   async function compartilhar() {
     if (!prog) return;
@@ -179,18 +195,54 @@ function Page() {
         ) : (
           <>
             <h2 className="font-display text-2xl mb-4">Ordem do culto</h2>
+            {atual && (
+              <a
+                href={`#item-${atual.id}`}
+                className="no-print mb-5 flex items-center gap-3 rounded-xl bg-noite text-white px-4 py-3"
+              >
+                <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-[#ff6b8b] opacity-75 animate-ping" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#ff6b8b]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs uppercase tracking-wide text-white/60">Acontecendo agora</span>
+                  <span className="block font-medium truncate">{atual.atividade}</span>
+                </span>
+                <span className="ml-auto text-sm text-white/60 tabular shrink-0">desde {fmtTime(atual.horario_real)}</span>
+              </a>
+            )}
             <ol className="relative">
               <div className="absolute left-[4.5625rem] top-3 bottom-3 w-0.5 trilho rounded" aria-hidden />
               {visiveis.map((it) => {
+                const agora = atual?.id === it.id;
                 return (
-                  <li key={it.id} className="relative grid grid-cols-[3.75rem_1.75rem_1fr] items-start">
+                  <li
+                    key={it.id}
+                    id={`item-${it.id}`}
+                    className="relative grid grid-cols-[3.75rem_1.75rem_1fr] items-start scroll-mt-24"
+                  >
                     <div className="pt-3.5 text-right font-display text-xl leading-none tabular text-noite">
                       {fmtTime(it.horario_estimado)}
                     </div>
                     <div className="flex justify-center pt-4">
-                      <span className="w-3 h-3 rounded-full marco relative z-[1]" />
+                      <span
+                        className={cn(
+                          "w-3 h-3 rounded-full marco relative z-[1]",
+                          agora && "ring-4 ring-[#ff6b8b]/30 bg-[#ff6b8b]",
+                        )}
+                      />
                     </div>
-                    <div className="mb-2.5 rounded-xl px-4 py-3 bg-card border border-border">
+                    <div
+                      className={cn(
+                        "mb-2.5 rounded-xl px-4 py-3 bg-card border border-border",
+                        agora && "border-[#ff6b8b]/60 ring-2 ring-[#ff6b8b]/25 shadow-sm",
+                      )}
+                    >
+                      {agora && (
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#c2365b] mb-1">
+                          Acontecendo agora
+                        </div>
+                      )}
                       <div className="flex items-baseline justify-between gap-3">
                         <div className="font-medium leading-snug">{it.atividade}</div>
                         <div className="text-xs text-muted-foreground shrink-0 tabular">

@@ -8,7 +8,7 @@ Cerimonial Sudoeste, no dia da semana da programação:
 - "pasta" depois do nome: usa o .slja da pasta "Letras Modificadas" da Área de Trabalho;
 - Informativo Mundial baixado do blog do Daniel Locutor (português, Full HD);
 - Provai e Vede pelos Itens Agendados do LouvorJA (categoria do ano);
-- os demais itens como anotação.
+- os demais itens como arquivo/diretório vazio (dá para escolher um arquivo depois).
 
 Antes de gravar, mostra o resumo, pede confirmação e faz backup da liturgia em
 %USERPROFILE%\LouvorJA-Culto\backups.

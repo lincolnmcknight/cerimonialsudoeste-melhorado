@@ -4,7 +4,8 @@
 //   - o vídeo do Informativo Mundial (baixado do blog do Daniel Locutor, em
 //     português Full HD; se não der, procurado na pasta Downloads);
 //   - o item do Provai e Vede apontando para os Itens Agendados;
-//   - os demais itens do culto como anotação, para o operador acompanhar.
+//   - os demais itens do culto como arquivo/diretório vazio, para o operador
+//     acompanhar e, se precisar, escolher um arquivo.
 // Grava direto na liturgia do dia da semana da programação (com backup).
 // Com --avulsa, gera um .llja e abre no LouvorJA, que importa na guia Avulsa.
 //
@@ -479,7 +480,10 @@ function montarItens(prog, itensSite, base, informativo, provai, letras, modo) {
       }
     }
     if (!midia && !cfgGlobal.incluirItensSemMidia) continue;
-    saida.push({ id: novoId(), tipo: 'anotacao', item: titulo, cor: COR_PADRAO, subitem: midia });
+    // Nada para carregar: arquivo/diretório vazio, como o LouvorJA grava. O texto
+    // da mídia vai no nome, porque esse tipo não tem campo de anotação.
+    saida.push({ id: novoId(), tipo: 'arquivo', item: midia ? `${titulo} (${midia})` : titulo, cor: COR_PADRAO,
+      subtipo: 'arq', subitem: 'Arquivo', dir: '', dir_info: '' });
   }
   return { itens: saida, pacote };
 }
@@ -697,6 +701,7 @@ async function main() {
 
     console.log(`\nLiturgia (${itens.length} itens):`);
     for (const i of itens) {
+      if (i.tipo === 'arquivo' && !i.dir) { console.log(`  ${''.padEnd(7)}  ${i.item}`); continue; }
       const tipo = { musica: 'MÚSICA', arquivo: 'ARQUIVO', 'itens-agendados': 'AGEND.', anotacao: '' }[i.tipo] ?? i.tipo;
       console.log(`  ${tipo.padEnd(7)}  ${i.item}${i.subitem && i.tipo !== 'anotacao' ? '  →  ' + i.subitem : i.subitem ? '  (' + i.subitem + ')' : ''}`);
     }
